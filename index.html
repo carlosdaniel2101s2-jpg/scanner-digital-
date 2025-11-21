@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Scanner de Digital 👽</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        /* ----------------------------------- */
+        /* CSS (Estilização Dark Mode) */
+        /* ----------------------------------- */
+        body {
+            background-color: #0d0d0d; 
+            color: #e0e0e0;
+            font-family: 'Arial', sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            text-align: center;
+            overflow: hidden;
+            user-select: none;
+            touch-action: manipulation; /* Melhora a resposta ao toque em mobile */
+        }
+
+        .container {
+            width: 90%;
+            max-width: 400px;
+        }
+
+        /* Estilo para a mensagem principal */
+        #main-title {
+            font-size: 1.8em;
+            font-weight: bold;
+            color: #8cff00; /* Neon Green para destaque */
+            margin-bottom: 20px;
+            transition: opacity 0.5s;
+        }
+
+        #subtitle {
+            font-size: 1em;
+            color: #999;
+            margin-bottom: 50px;
+        }
+
+        /* Estilo do botão/área da digital */
+        #fingerprint-area {
+            width: 150px;
+            height: 150px;
+            background-color: #1a1a1a;
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            margin: 0 auto;
+            cursor: pointer;
+            box-shadow: 0 0 20px rgba(140, 255, 0, 0.5); 
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+            position: relative;
+        }
+
+        /* Efeito visual ao segurar: pulsação e sombra mais forte */
+        #fingerprint-area.scanning {
+            box-shadow: 0 0 30px 5px rgba(255, 0, 0, 0.7); /* Cor de escaneamento */
+            transform: scale(1.05);
+        }
+
+        /* Ícone da digital (Font Awesome) */
+        #fingerprint-area i {
+            font-size: 4em;
+            color: #8cff00;
+            transition: color 0.3s;
+        }
+        
+        /* Cor do ícone durante o escaneamento */
+        #fingerprint-area.scanning i {
+            color: #ff3864; /* Troca para vermelho/rosa */
+        }
+
+        /* Indicador de Pressão/Tempo (Animação de Círculo) */
+        #pressure-timer {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            border: 5px solid transparent;
+            box-sizing: border-box;
+            transform: rotate(-90deg);
+        }
+
+        /* Animação que preenche o círculo */
+        @keyframes fillCircle {
+            to {
+                stroke-dashoffset: 0;
+            }
+        }
+        
+        .progress-bar-container { display: none; } /* Escondido */
+        
+        /* O resto do CSS do resultado (como no código anterior) */
+        #loading-state { display: none; }
+        #result-message { 
+            display: none; 
+            padding: 30px;
+            background-color: #222;
+            border-radius: 10px;
+            box-shadow: 0 0 40px rgba(255, 255, 255, 0.1);
+            animation: fadeIn 1s ease-out;
+        }
+
+        #result-message h2 {
+            font-size: 1.5em;
+            color: #ff3864;
+            margin-bottom: 15px;
+        }
+        
+        #result-message p {
+            font-size: 1.2em;
+            font-weight: bold;
+            color: #fff;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        
+        <div id="initial-state">
+            <h1 id="main-title">COLOQUE E SEGURE A DIGITAL PARA RECEBER UMA ORDEM DO UNIVERSO</h1>
+            <p id="subtitle">O sistema precisa de uma leitura completa.</p>
+            
+            <div id="fingerprint-area">
+                <i class="fa-solid fa-fingerprint"></i>
+                <svg id="pressure-timer" viewBox="0 0 160 160">
+                    <circle cx="80" cy="80" r="70" fill="none" stroke="#ff3864" stroke-width="10" stroke-dasharray="440" stroke-dashoffset="440"/>
+                </svg>
+            </div>
+        </div>
+
+        <div id="loading-state">
+            <h1 id="loading-title" style="color: #007bff;">CARREGANDO RESULTADO...</h1>
+            <div class="progress-bar-container" style="display: block;"> 
+                <div id="progress-bar" class="progress-bar"></div>
+            </div>
+        </div>
+
+        <div id="result-message">
+            <h2>🚨 MISSÃO ACEITA 🚨</h2>
+            <p>Você deve mandar uma foto sem roupa 😏</p>
+            <p style="font-size: 0.8em; color: #aaa; margin-top: 20px;">(O Sistema/Universo te guiou. Não discuta.)</p>
+        </div>
+
+    </div>
+
+    <script>
+        // -----------------------------------
+        // JAVASCRIPT (Lógica de Segurar e Escaneamento)
+        // -----------------------------------
+
+        const fingerprintArea = document.getElementById('fingerprint-area');
+        const initialState = document.getElementById('initial-state');
+        const loadingState = document.getElementById('loading-state');
+        const progressBar = document.getElementById('progress-bar');
+        const resultMessage = document.getElementById('result-message');
+        const loadingTitle = document.getElementById('loading-title');
+        const pressureTimer = document.getElementById('pressure-timer').querySelector('circle');
+
+        // Configurações
+        const HOLD_TIME_MS = 1500; // Tempo que o usuário deve segurar (1.5 segundos)
+        const SCAN_DURATION_MS = 2000; // Duração da barra de progresso (2.0 segundos)
+
+        let holdTimeout = null; // Cronômetro para a pressão
+        let isScanning = false;
+
+        // Configura o SVG para a animação de preenchimento do círculo
+        const circumference = 2 * Math.PI * 70; // 70 é o raio 'r' do SVG circle
+        pressureTimer.style.strokeDasharray = circumference;
+        pressureTimer.style.strokeDashoffset = circumference;
+        
+        // Função de Vibração (igual à anterior)
+        function vibratePhone(pattern) {
+            if ("vibrate" in navigator) {
+                navigator.vibrate(pattern);
+            }
+        }
+
+        // -----------------------------------
+        // Lógica de Pressão (Hold)
+        // -----------------------------------
+
+        // Inicia o processo de Hold
+        function startHold(event) {
+            // Previne o evento de clique duplo ou outras interações indesejadas
+            event.preventDefault(); 
+            
+            if (isScanning) return;
+            
+            // 1. Efeito visual e de vibração (indicação de que a leitura começou)
+            fingerprintArea.classList.add('scanning');
+            vibratePhone(20); // Vibração leve ao iniciar
+            
+            // 2. Inicia a animação do círculo (indicador de tempo)
+            pressureTimer.style.animation = `fillCircle ${HOLD_TIME_MS / 1000}s linear forwards`;
+
+            // 3. Define o tempo limite para acionar o escaneamento
+            holdTimeout = setTimeout(() => {
+                // Se o tempo acabar, a leitura foi concluída com sucesso
+                isScanning = true;
+                pressureTimer.style.animation = 'none'; // Para a animação do círculo
+                startScan(); // Vai para a fase de carregamento
+            }, HOLD_TIME_MS);
+        }
+
+        // Cancela o processo de Hold (usuário soltou o dedo antes do tempo)
+        function endHold() {
+            if (holdTimeout !== null && !isScanning) {
+                clearTimeout(holdTimeout); // Cancela o cronômetro
+                
+                // Reseta os efeitos visuais
+                fingerprintArea.classList.remove('scanning');
+                pressureTimer.style.animation = 'none';
+                // Reseta a animação do SVG (volta ao início)
+                pressureTimer.style.strokeDashoffset = circumference;
+            }
+        }
+
+        // -----------------------------------
+        // Lógica de Escaneamento (Barra de Progresso)
+        // -----------------------------------
+        
+        function startScan() {
+            // 1. Esconde o estado inicial e mostra o de carregamento
+            initialState.style.display = 'none';
+            loadingState.style.display = 'block';
+            progressBar.style.width = '0%';
+            
+            // 2. Prepara a barra de progresso
+            const intervalTime = 50; 
+            const steps = SCAN_DURATION_MS / intervalTime;
+            const progressIncrement = 100 / steps;
+            let progress = 0;
+            
+            const loadingInterval = setInterval(() => {
+                progress += progressIncrement;
+                if (progress >= 100) {
+                    progress = 100;
+                    clearInterval(loadingInterval);
+                    
+                    // 3. Após o carregamento, exibe a mensagem final
+                    setTimeout(showResult, 300); 
+                }
+                progressBar.style.width = progress + '%';
+
+                // Efeito visual na barra
+                const hue = 240 * (progress / 100); // 0 (azul) a 240 (verde/azul)
+                progressBar.style.backgroundColor = `hsl(${hue}, 100%, 50%)`;
+
+            }, intervalTime);
+            
+            // 4. Vibração enquanto carrega (simula o "scanner")
+            vibratePhone([100, 100, 100]); // 3 vibrações curtas e espaçadas
+        }
+
+        // Função para exibir o resultado final
+        function showResult() {
+            loadingState.style.display = 'none';
+            resultMessage.style.display = 'block';
+            
+            // Vibração final (mais longa) para a revelação
+            vibratePhone(300); 
+        }
+
+        // Adiciona os eventos de toque (Touch) e mouse (Mouse)
+        // Touch para mobile (segurar com o dedo)
+        fingerprintArea.addEventListener('touchstart', startHold);
+        fingerprintArea.addEventListener('touchend', endHold);
+        
+        // Mouse para desktop (segurar com o clique)
+        fingerprintArea.addEventListener('mousedown', startHold);
+        fingerprintArea.addEventListener('mouseup', endHold);
+        fingerprintArea.addEventListener('mouseleave', endHold);
+
+    </script>
+</body>
+</html>
